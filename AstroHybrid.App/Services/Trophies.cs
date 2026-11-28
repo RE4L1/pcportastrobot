@@ -23,7 +23,53 @@ namespace AstroHybrid.App.Services
             public byte[]? IconPng;
             public DateTime? UnlockedAt; // local time; null = locked
             public bool Unlocked => UnlockedAt.HasValue;
+            public double? PsnRate;      // official PSN earned rate, percent
+            public double? PsnpRate;     // share of PSNProfiles users, percent
         }
+
+        // Rarity snapshot (Build\trophy-rarity.json, written locally, not shipped): {"source", "retrieved",
+        // "trophies": {"<PS5 trophy id>": {"psn": 13.3, "psnp": 66.8}}}.
+        public const string RarityFile = "trophy-rarity.json";
+
+        public sealed class Rarity
+        {
+            public string Source = "";
+            public string Retrieved = "";
+            public Dictionary<int, (double? Psn, double? Psnp)> Rates = new();
+        }
+
+        public static Rarity? LoadRarity(string path)
+        {
+            if (!File.Exists(path)) return null;
+            using var doc = JsonDocument.Parse(File.ReadAllText(path));
+            var root = doc.RootElement;
+            var rarity = new Rarity
+            {
+                Source = root.TryGetProperty("source", out var s) ? s.GetString() ?? "" : "",
+                Retrieved = root.TryGetProperty("retrieved", out var r) ? r.GetString() ?? "" : "",
+            };
+            if (!root.TryGetProperty("trophies", out var trophies) || trophies.ValueKind != JsonValueKind.Object) return rarity;
+            foreach (var t in trophies.EnumerateObject())
+            {
+                if (!int.TryParse(t.Name, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id)) continue;
+                double? Rate(string key) => t.Value.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
+                rarity.Rates[id] = (Rate("psn"), Rate("psnp"));
+            }
+            return rarity;
+        }
+
+        public static void ApplyRarity(Package package, Rarity? rarity)
+        {
+            foreach (var t in package.List)
+            {
+                if (rarity != null && rarity.Rates.TryGetValue(t.Id, out var rate)) { t.PsnRate = rate.Psn; t.PsnpRate = rate.Psnp; }
+                else { t.PsnRate = null; t.PsnpRate = null; }
+            }
+        }
+
+        // PlayStation's rarity tiers for an earned rate.
+        public static string Tier(double rate) =>
+            rate <= 5 ? "Ultra Rare" : rate <= 15 ? "Very Rare" : rate <= 50 ? "Rare" : "Common";
 
         public sealed class Package
         {

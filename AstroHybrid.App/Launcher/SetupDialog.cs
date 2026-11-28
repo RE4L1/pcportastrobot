@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -379,7 +380,10 @@ namespace AstroHybrid.App.Launcher
             _tabs.TabPages.Add(page);
 
             var summary = new Label { Location = new Point(8, 8), Size = new Size(560, 20), Font = new Font(Font, FontStyle.Bold) };
-            var counts = new Label { Location = new Point(8, 28), Size = new Size(560, 18), ForeColor = SystemColors.GrayText };
+            var counts = new Label { Location = new Point(8, 28), Size = new Size(420, 18), ForeColor = SystemColors.GrayText };
+            var rarityButton = new Button { Location = new Point(432, 26), Size = new Size(138, 24), Text = "Update Rarity" };
+            var rarityTip = new ToolTip();
+            var rarityPath = Path.Combine(_ctx.Root, "Build", Trophies.RarityFile);
             var bar = new ProgressBar { Location = new Point(576, 12), Size = new Size(160, 16) };
             var groupBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(576, 32), Width = 160 };
             var images = new ImageList { ImageSize = new Size(40, 40), ColorDepth = ColorDepth.Depth32Bit };
@@ -388,11 +392,27 @@ namespace AstroHybrid.App.Launcher
                 View = View.Details, FullRowSelect = true, HeaderStyle = ColumnHeaderStyle.Nonclickable,
                 Location = new Point(8, 56), Size = new Size(730, 268), SmallImageList = images, MultiSelect = false,
             };
-            list.Columns.Add("Trophy", 210);
-            list.Columns.Add("Description", 305);
-            list.Columns.Add("Grade", 70);
-            list.Columns.Add("Unlocked", 100);
-            page.Controls.AddRange(new Control[] { summary, counts, bar, groupBox, list });
+            list.Columns.Add("Trophy", 180);
+            list.Columns.Add("Description", 212);
+            list.Columns.Add("Grade", 62);
+            list.Columns.Add("Rarity (PSN / PSNP)", 135);
+            list.Columns.Add("Unlocked", 98);
+            Trophies.Rarity? rarity = null;
+            page.Controls.AddRange(new Control[] { summary, counts, rarityButton, bar, groupBox, list });
+
+            void UpdateRarityButton()
+            {
+                if (rarity == null || !DateTime.TryParse(rarity.Retrieved, CultureInfo.InvariantCulture, DateTimeStyles.None, out var when))
+                {
+                    rarityButton.Text = "Get Rarity";
+                    rarityTip.SetToolTip(rarityButton, "Read each trophy's PSN and PSNProfiles rarity from psnprofiles.com.");
+                    return;
+                }
+                int days = (int)(DateTime.Now.Date - when.Date).TotalDays;
+                rarityButton.Text = days > 14 ? $"Rarity {days}d old: Update" : "Update Rarity";
+                rarityButton.Font = new Font(Font, days > 14 ? FontStyle.Bold : FontStyle.Regular);
+                rarityTip.SetToolTip(rarityButton, $"Rarity from PSNProfiles, {rarity.Retrieved}. Click to read the current numbers.");
+            }
 
             Trophies.Package? package = null;
             string? error = null;
@@ -420,6 +440,7 @@ namespace AstroHybrid.App.Launcher
                     summary.Text = $"{package.Title}: {shown.Count(t => t.Unlocked)} of {shown.Count} trophies ({pct}%)";
                     string Count(char g) => $"{shown.Count(t => t.Grade == g && t.Unlocked)}/{shown.Count(t => t.Grade == g)}";
                     counts.Text = $"Platinum {Count('P')}    Gold {Count('G')}    Silver {Count('S')}    Bronze {Count('B')}";
+                    UpdateRarityButton();
                     foreach (var t in shown.OrderByDescending(t => t.Unlocked).ThenBy(t => t.Id))
                     {
                         bool secret = t.Hidden && !t.Unlocked;
@@ -427,6 +448,9 @@ namespace AstroHybrid.App.Launcher
                         var item = new ListViewItem(secret ? "Hidden trophy" : t.Name, key);
                         item.SubItems.Add(secret ? "Keep playing to reveal this trophy." : t.Detail);
                         item.SubItems.Add(t.Grade switch { 'P' => "Platinum", 'G' => "Gold", 'S' => "Silver", _ => "Bronze" });
+                        item.SubItems.Add(t.PsnRate is double psn
+                            ? $"{psn:0.0}% {Trophies.Tier(psn)}" + (t.PsnpRate is double psnp ? $" / {psnp:0.00}%" : "")
+                            : t.PsnpRate is double only ? $"- / {only:0.00}%" : "");
                         item.SubItems.Add(t.UnlockedAt is DateTime when ? (when == DateTime.MinValue ? "Yes" : when.ToString("g")) : "");
                         if (!t.Unlocked) item.ForeColor = SystemColors.GrayText;
                         list.Items.Add(item);
@@ -445,6 +469,9 @@ namespace AstroHybrid.App.Launcher
                     if (path == null) { error = "No trophy data found (sce_sys\\trophy2\\trophy00.ucp in the game dump)."; return; }
                     int lang = _s.Language >= 0 ? _s.Language : LauncherService.WindowsLanguage();
                     package = Trophies.Load(path, Trophies.LocaleFor(lang));
+                    try { rarity = Trophies.LoadRarity(rarityPath); }
+                    catch (Exception ex) { Log.Debug($"trophy rarity: {ex.Message}"); }
+                    Trophies.ApplyRarity(package, rarity);
                     foreach (var t in package.List)
                     {
                         if (t.IconPng == null) continue;
@@ -486,6 +513,15 @@ namespace AstroHybrid.App.Launcher
                 Fill();
                 UseWaitCursor = false;
             }
+            rarityButton.Click += (s, e) =>
+            {
+                using var update = new RarityUpdateDialog(rarityPath);
+                if (update.ShowDialog(this) != DialogResult.OK) return;
+                try { rarity = Trophies.LoadRarity(rarityPath); }
+                catch (Exception ex) { Log.Debug($"trophy rarity: {ex.Message}"); }
+                if (package != null) Trophies.ApplyRarity(package, rarity);
+                Fill();
+            };
             groupBox.SelectedIndexChanged += (s, e) => Fill();
             _tabs.SelectedIndexChanged += (s, e) => Open();
             // Opened straight on this tab (Trophies on the title screen): the tab was selected before the

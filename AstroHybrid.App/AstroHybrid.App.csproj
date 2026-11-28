@@ -44,6 +44,7 @@
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <PackageReference Include="System.Text.Json" Version="8.0.5" />
     <PackageReference Include="ZstdSharp.Port" Version="0.8.8" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
   </ItemGroup>
   <ItemGroup>
     <Reference Include="System" />
@@ -63,6 +64,7 @@
     <Compile Include="Launcher\SetupDialog.cs" />
     <Compile Include="Launcher\TitleWindow.cs" />
     <Compile Include="Launcher\ShaderPrepDialog.cs" />
+    <Compile Include="Launcher\RarityUpdateDialog.cs" />
     <Compile Include="Services\CpuProfile.cs" />
     <Compile Include="Services\CrashReport.cs" />
     <Compile Include="Services\Trophies.cs" />

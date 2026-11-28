@@ -48,6 +48,13 @@ namespace AstroHybrid.App
             if (args.Length == 1 && args[0] == "--remove-game")
                 return RunSync(async () => { await new InstallationManager(root).UninstallAsync(true); return 0; });
 
+            // --update-rarity: only the trophy rarity update window (PSNProfiles), then exit.
+            if (args.Length == 1 && args[0] == "--update-rarity")
+            {
+                using var update = new RarityUpdateDialog(Path.Combine(root, "Build", Trophies.RarityFile));
+                return update.ShowDialog() == DialogResult.OK ? 0 : 1;
+            }
+
             var context = new LauncherContext(root);
             int optionsAt = Array.IndexOf(args, "--options");
             if (optionsAt >= 0)
