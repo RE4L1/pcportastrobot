@@ -29,7 +29,9 @@ namespace AstroHybrid.App.Launcher
             _ctx = ctx;
             Text = "Astro Bot";
             // A plain window with the game's name in the title bar, as the Nixxes / PlayStation PC launchers.
-            FormBorderStyle = FormBorderStyle.FixedSingle;
+            // Borderless, like the Nixxes launchers of the Tomb Raider games: the art is the whole window, dragging it
+            // anywhere but on the menu moves it (WndProc), with a thin edge and the system drop shadow.
+            FormBorderStyle = FormBorderStyle.None;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
             ClientSize = new Size(796, 446);
@@ -117,6 +119,38 @@ namespace AstroHybrid.App.Launcher
             {
                 TextRenderer.DrawText(g, _status, small, new Point(13, by + 1), Color.Black, flags);
                 TextRenderer.DrawText(g, _status, small, new Point(12, by), Color.White, flags);
+            }
+
+            // Thin edge so the borderless window stands apart from what is behind it.
+            g.SmoothingMode = SmoothingMode.None;
+            using var edge = new Pen(Color.FromArgb(90, 0, 0, 0));
+            g.DrawRectangle(edge, 0, 0, ClientSize.Width - 1, ClientSize.Height - 1);
+        }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                const int CsDropShadow = 0x00020000;
+                const int WsMinimizeBox = 0x00020000;
+                var cp = base.CreateParams;
+                cp.ClassStyle |= CsDropShadow;
+                cp.Style |= WsMinimizeBox; // minimise from the taskbar button
+                return cp;
+            }
+        }
+
+        // Anywhere but a menu item acts as the title bar: drag to move, double-click does nothing (no maximise).
+        protected override void WndProc(ref Message m)
+        {
+            const int WmNcHitTest = 0x84, WmNcLButtonDblClk = 0xA3, HtClient = 1, HtCaption = 2;
+            if (m.Msg == WmNcLButtonDblClk) return;
+            base.WndProc(ref m);
+            if (m.Msg == WmNcHitTest && (int)m.Result == HtClient)
+            {
+                long lp = m.LParam.ToInt64();
+                var screen = new Point((short)(lp & 0xFFFF), (short)((lp >> 16) & 0xFFFF));
+                if (HitTest(PointToClient(screen)) < 0) m.Result = (IntPtr)HtCaption;
             }
         }
 
