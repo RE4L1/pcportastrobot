@@ -67,6 +67,7 @@
     <Compile Include="Launcher\RarityUpdateDialog.cs" />
     <Compile Include="Services\CpuProfile.cs" />
     <Compile Include="Services\CrashReport.cs" />
+    <Compile Include="Services\FrameGenLayer.cs" />
     <Compile Include="Services\Trophies.cs" />
     <Compile Include="Models\AppSettings.cs" />
     <Compile Include="Models\GameInfo.cs" />

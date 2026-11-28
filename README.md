@@ -86,6 +86,11 @@ Command line: `--setup "<dump folder or .zar>"` runs setup headless; `--play` or
   driver refused, so the context was never created) are reduced. Tested on an Arc B390 with XeSS: 46 FPS
   on screen with the game at 23 FPS.
 - Frame Generation is active while the game window is focused. Do not combine it with NVIDIA Smooth Motion.
+- **DLSS Frame Generation on RTX 20/30 (unofficial, opt-in):** Options → Graphics → *DLSS Frame Generation on
+  RTX 20/30 (third-party layer)*. It only lets the launcher offer DLSS frame generation (up to 4x) on those
+  cards. The frames come from a layer you install yourself next to the game in `Build\RunHybrid`
+  (`version.dll` and its `.ini`): a Vulkan-capable fork of dlssg_for_sm86, or OpenDLSSG. The launcher shows
+  whether one is found and never downloads one. Not tested here; turn it off if the game misbehaves.
 
 ## Status
 

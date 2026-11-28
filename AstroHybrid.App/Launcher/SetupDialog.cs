@@ -282,7 +282,33 @@ namespace AstroHybrid.App.Launcher
             Combo(g, "Upscaler Quality", new[] { "Quality", "Balanced", "Performance", "DLAA (native)" },
                 () => _s.DlssQuality, i => _s.DlssQuality = i, () => _s.Upscale == 1, "DLSS quality mode.");
 
-            bool fgCapable = hw.SupportsFrameGeneration || _s.AllowRtx30FgOverride;
+            // RTX 20/30: NVIDIA's runtime reserves frame generation for RTX 40/50. A third-party layer the player
+            // installs (a version.dll proxy such as dlssg_for_sm86's Vulkan-capable forks or OpenDLSSG) lifts that
+            // check; this only lets the launcher offer frame generation up to 4x and pass it to the game.
+            bool olderRtx = hw.RtxSeries == 20 || hw.RtxSeries == 30;
+            if (olderRtx && !hw.SupportsFrameGeneration)
+            {
+                Check(g, "DLSS Frame Generation on RTX 20/30 (third-party layer)", () => _s.AllowRtx30FgOverride,
+                    v => { _s.AllowRtx30FgOverride = v; if (v && _s.Upscale != 1) { _s.UpscaleAuto = false; _s.Upscale = 1; } _ctx.Sanitize(_s); },
+                    tip: "Needs a layer you install yourself in the game folder (version.dll and its .ini, e.g. a Vulkan-capable fork " +
+                         "of dlssg_for_sm86, or OpenDLSSG). Unofficial: expect lower image quality or crashes; turn it off if the game misbehaves.");
+                var layerStatus = new Label { AutoSize = false, Dock = DockStyle.Fill, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
+                var openFolder = new Button { Text = "Open Game Folder", Width = 130, Anchor = AnchorStyles.Left };
+                openFolder.Click += (s, e) =>
+                {
+                    Directory.CreateDirectory(_ctx.RunHybrid);
+                    Process.Start("explorer.exe", "\"" + _ctx.RunHybrid + "\"");
+                };
+                _refreshers.Add(() =>
+                {
+                    var layer = FrameGenLayer.Find(_ctx.RunHybrid);
+                    layerStatus.Text = layer ?? "No layer found in the game folder";
+                    layerStatus.ForeColor = layer != null ? SystemColors.ControlText : (_s.AllowRtx30FgOverride ? Color.Firebrick : SystemColors.GrayText);
+                    layerStatus.Enabled = openFolder.Enabled = _s.AllowRtx30FgOverride;
+                });
+                Row(g, openFolder, layerStatus);
+            }
+            Func<bool> fgCapable = () => hw.SupportsFrameGeneration || (olderRtx && _s.AllowRtx30FgOverride);
             Combo(g, "Frame Generation", new[] { "Automatic", "Off", "Adaptive", "2x", "3x", "4x" },
                 () => _s.FrameGenAuto ? 0 : _s.FrameGenMode switch { 0 => 1, 1 => 2, 2 => 3, 3 => 4, _ => 5 },
                 i =>
@@ -292,7 +318,8 @@ namespace AstroHybrid.App.Launcher
                     LauncherContext.ResolveAuto(_s, hw);
                     _ctx.Sanitize(_s);
                 },
-                () => fgCapable && _s.Upscale == 1, "NVIDIA DLSS Frame Generation (RTX 40 series and newer; 3x/4x need RTX 50).");
+                () => fgCapable() && _s.Upscale == 1,
+                "NVIDIA DLSS Frame Generation (RTX 40 and newer; 3x/4x need RTX 50, or the RTX 20/30 layer option above). Needs DLSS as the upscaler.");
             Combo(g, "Frame Generation Target", new[] { "No limit", "50 FPS", "60 FPS", "90 FPS", "120 FPS", "144 FPS", "165 FPS" },
                 () => _s.FrameGenTarget, i => _s.FrameGenTarget = i, () => _s.FrameGenMode != 0);
             Check(g, "AMD FSR Frame Generation (any GPU)", () => _s.FsrFrameGen, v => { _s.FsrFrameGen = v; _ctx.Sanitize(_s); },
