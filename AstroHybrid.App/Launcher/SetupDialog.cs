@@ -207,6 +207,8 @@ namespace AstroHybrid.App.Launcher
             var hw = _ctx.Hardware;
 
             Check(g, "Fullscreen", () => _s.Fullscreen, v => _s.Fullscreen = v);
+            Check(g, "Keep aspect ratio when the window is resized", () => _s.KeepAspect, v => _s.KeepAspect = v,
+                tip: "Black bars instead of stretching the picture to the window's shape.");
 
             var gpuItems = new[] { "Automatic" + (hw.SelectedGpu != null && _s.Gpu < 0 ? $" ({hw.SelectedGpu.Name})" : "") }
                 .Concat(hw.Gpus.Select((gpu, i) => $"{i + 1} ({gpu.Name})")).ToArray();
@@ -353,9 +355,10 @@ namespace AstroHybrid.App.Launcher
             var g = NewTab("CPU");
             var hw = _ctx.Hardware;
             Info(g, "Processor", () => $"{hw.CpuName.Trim()} ({CpuProfile.LogicalProcessors} threads, {CpuProfile.PhysicalCores} cores)");
-            Combo(g, "CPU Optimization", new[] { $"Automatic ({CpuProfile.Describe()})", "Off (upstream defaults)" },
+            Combo(g, "CPU Optimization", new[] { $"Experimental ({CpuProfile.Describe()})", "Off (runtime defaults)" },
                 () => _s.CpuTuning, i => _s.CpuTuning = i,
-                tip: "Sizes the renderer's worker threads, spinning and core reservation to this processor.");
+                tip: "Fewer draw-preparation workers and shorter spin-waits. Measured: no gain beyond noise on an 8-thread CPU.");
+            Info(g, "Biggest CPU cost", () => HypervisorNote());
             Combo(g, "Game Process Priority", new[] { "Normal", "Above Normal", "High" },
                 () => _s.Priority == "normal" ? 0 : _s.Priority == "high" ? 2 : 1,
                 i => _s.Priority = i == 0 ? "normal" : i == 2 ? "high" : "abovenormal");
@@ -488,6 +491,25 @@ namespace AstroHybrid.App.Launcher
             // Opened straight on this tab (Trophies on the title screen): the tab was selected before the
             // window existed, so no change event came.
             Shown += (s, e) => Open();
+        }
+
+        // With Windows' hypervisor running (VBS, even with Memory Integrity off), every memory-protection change
+        // and write fault the renderer uses to track the game's memory goes through Hyper-V and costs many
+        // times more: on an i7-9700F ~29 ms of a ~48 ms frame in Sky Garden.
+        private static string? _hypervisorNote;
+        private static string HypervisorNote()
+        {
+            if (_hypervisorNote != null) return _hypervisorNote;
+            try
+            {
+                using var searcher = new System.Management.ManagementObjectSearcher(@"root\Microsoft\Windows\DeviceGuard",
+                    "SELECT VirtualizationBasedSecurityStatus FROM Win32_DeviceGuard");
+                foreach (var o in searcher.Get())
+                    if (Convert.ToInt32(o["VirtualizationBasedSecurityStatus"]) == 2)
+                        return _hypervisorNote = "Windows hypervisor (VBS) is running: it slows the game's memory tracking a lot";
+                return _hypervisorNote = "Windows hypervisor (VBS) is off: memory tracking runs at full speed";
+            }
+            catch { return _hypervisorNote = "Unknown (could not read the VBS status)"; }
         }
 
         private void BuildGameFilesTab()

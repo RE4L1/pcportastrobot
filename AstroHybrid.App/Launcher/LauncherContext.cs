@@ -124,7 +124,7 @@ namespace AstroHybrid.App.Launcher
             s.Controller = 0;
             s.RumblePercent = 70;
             s.Rumble = RumbleSetting.ToLegacyIndex(70);
-            s.CpuTuning = 0; // Auto: tuned for this processor's thread count
+            s.CpuTuning = 1; // runtime defaults; the experimental profile measured no gain
         }
 
         public static void ResolveAuto(AppSettings s, HardwareInfo pc)

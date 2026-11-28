@@ -7,8 +7,8 @@
 param(
     [Parameter(Mandatory)][string]$Install,
     [string]$Cases = 'base,tuned',
-    [int]$Seconds = 150,
-    [int]$Warmup = 60,
+    [int]$Seconds = 120,
+    [int]$Warmup = 45,
     [string]$Exe = ''
 )
 $ErrorActionPreference = 'Stop'
@@ -37,7 +37,7 @@ try {
         $s = $originalSettings | ConvertFrom-Json
         $s.fullscreen = $false; $s.size = 0; $s.fps = 6; $s.vsync = $false; $s.upscale = 0; $s.upscaleAuto = $false
         $s.fgmode = 0; $s.fgAuto = $false; $s.fsrfg = $false; $s.overlay = 0; $s.lowlatency = $false
-        $s | Add-Member -Force cpuTuning ($(if ($case -eq 'base') { 1 } else { 0 }))
+        $s | Add-Member -Force cpuTuning2 ($(if ($case -eq 'base') { 1 } else { 0 }))
         [IO.File]::WriteAllText($settingsPath, ($s | ConvertTo-Json -Depth 8))
 
         $envLines = & (Join-Path $Install 'AstroHybrid.exe') --env | Out-String
@@ -64,6 +64,12 @@ try {
         $alive = -not $game.HasExited
         Stop-Process -Id $game.Id -Force -ErrorAction SilentlyContinue
         $cmd.WaitForExit(10000) | Out-Null
+        # Keep this run's game logs (the next run overwrites them): the tail only, they can be GBs.
+        $tag = [IO.Path]::GetFileNameWithoutExtension($csv)
+        foreach ($name in 'hybrid-run.out.log', 'hybrid-run.err.log') {
+            $log = Join-Path $Install "Logs\$name"
+            if (Test-Path $log) { Get-Content $log -Tail 300 | Set-Content (Join-Path $out "$tag-$name") }
+        }
 
         # Frame times: the last ($Seconds - $Warmup) seconds of the CSV, microseconds (last numeric column).
         $ft = @()

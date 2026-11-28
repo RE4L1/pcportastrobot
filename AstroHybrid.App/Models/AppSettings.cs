@@ -154,10 +154,17 @@ namespace AstroHybrid.App.Models
         [JsonPropertyName("cpPriority")]
         public int CpPriority { get; set; } = 2;
 
-        // CPU optimization (CPU tab): 0 = automatic, sized to this processor (CpuProfile); 1 = off, the
-        // runtime's own defaults (tuned for 12+ thread CPUs).
-        [JsonPropertyName("cpuTuning")]
-        public int CpuTuning { get; set; } = 0;
+        // A resized window shows the game at its own aspect ratio with black bars (KYTY_PRESENT_KEEP_ASPECT);
+        // false stretches the picture to the window.
+        [JsonPropertyName("keepAspect")]
+        public bool KeepAspect { get; set; } = true;
+
+        // CPU optimization (CPU tab): 0 = experimental profile sized to this processor (CpuProfile); 1 = off,
+        // the runtime's own defaults. Off by default: A/B runs on an 8-thread i7-9700F (Tests/cpu_bench.ps1,
+        // Sky Garden, 2026-11-28) showed no gain beyond run-to-run noise. Stored as "cpuTuning2" so settings
+        // saved while the profile was the default start from Off.
+        [JsonPropertyName("cpuTuning2")]
+        public int CpuTuning { get; set; } = 1;
 
         [JsonPropertyName("padMotion")]
         public bool MotionControls { get; set; } = true;
@@ -238,7 +245,7 @@ namespace AstroHybrid.App.Models
             if (DlssQuality < 0 || DlssQuality > 3) DlssQuality = 0;
             if (Controller < 0 || Controller > 4) Controller = 0;
             if (CpPriority < 0 || CpPriority > 2) CpPriority = 2;
-            if (CpuTuning < 0 || CpuTuning > 1) CpuTuning = 0;
+            if (CpuTuning < 0 || CpuTuning > 1) CpuTuning = 1;
             if (Priority != "normal" && Priority != "abovenormal" && Priority != "high")
                 Priority = "abovenormal";
 
