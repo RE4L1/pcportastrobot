@@ -108,6 +108,7 @@ def main():
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--thread-name")
     ap.add_argument("--busiest-unnamed", type=int, default=0, metavar="N")
+    ap.add_argument("--tids", help="comma-separated thread ids to sample together")
     ap.add_argument("--seconds", type=float, default=30)
     ap.add_argument("--interval-ms", type=float, default=1.0)
     ap.add_argument("--out")
@@ -121,7 +122,12 @@ def main():
         for tid, name, h in ts:
             print(tid, name)
         return
-    if a.busiest_unnamed:
+    if a.tids:
+        wanted = {int(x) for x in a.tids.split(",") if x.strip()}
+        chosen = [t for t in ts if t[0] in wanted]
+        if not chosen:
+            sys.exit(f"none of the threads {sorted(wanted)} is in the process")
+    elif a.busiest_unnamed:
         def cpu(h):
             c, e, k, u = (W.FILETIME() for _ in range(4))
             k32.GetThreadTimes(h, ctypes.byref(c), ctypes.byref(e), ctypes.byref(k), ctypes.byref(u))

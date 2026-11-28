@@ -80,18 +80,21 @@ def main():
     per_thread = []
     for tid, (name, cpu) in second.items():
         if tid in first:
-            per_thread.append((name, (cpu - first[tid][1]) / seconds * 100))
+            per_thread.append((name, (cpu - first[tid][1]) / seconds * 100, tid))
     groups = collections.defaultdict(lambda: [0, 0.0, 0.0])
-    for name, pct in per_thread:
+    for name, pct, _ in per_thread:
         g = groups[name]
         g[0] += 1
         g[1] += pct
         g[2] = max(g[2], pct)
-    total = sum(p for _, p in per_thread)
+    total = sum(p for _, p, _ in per_thread)
     print(f'pid {pid}: {len(per_thread)} threads, {total / 100:.2f} cores over {seconds:.0f} s')
     print(f'{"thread":40} {"count":>5} {"sum %core":>10} {"max %core":>10}')
     for name, (count, pct, peak) in sorted(groups.items(), key=lambda kv: -kv[1][1])[:top]:
         print(f'{name[:40]:40} {count:5} {pct:10.1f} {peak:10.1f}')
+    print('busiest threads (tid, %core, name):')
+    for name, pct, tid in sorted(per_thread, key=lambda t: -t[1])[:15]:
+        print(f'  {tid:6} {pct:6.1f}  {name[:60]}')
 
 
 if __name__ == '__main__':
