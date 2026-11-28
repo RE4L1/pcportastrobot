@@ -6,9 +6,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Windows;
 using AstroHybrid.App.Models;
-using AstroHybrid.App.Views;
 
 namespace AstroHybrid.App.Services
 {
@@ -34,7 +32,10 @@ namespace AstroHybrid.App.Services
             catch { }
         }
 
-        public async Task<int> LaunchGameAsync(AppSettings settings, HardwareInfo? hardware = null)
+        // prepareShaders: shows shader preparation before the first launch and returns false when the player
+        // closed it (do not start); null compiles during play. onStarted runs once the game process is up.
+        public async Task<int> LaunchGameAsync(AppSettings settings, HardwareInfo? hardware,
+            Func<Dictionary<string, string>, bool>? prepareShaders, Action? onStarted = null)
         {
             var batPath = Path.Combine(_rootDirectory, "Run-AstroHybrid.bat");
             if (!File.Exists(batPath))
@@ -60,15 +61,9 @@ namespace AstroHybrid.App.Services
             var selectedGpuName = hardware?.SelectedGpu?.Name;
             var envVars = await Task.Run(() => BuildEnvironmentVariables(launchSettings, selectedGpuName));
 
-            if (await Task.Run(() => ShaderPrep.Needed(runHybridPath, envVars)))
+            if (prepareShaders != null && await Task.Run(() => ShaderPrep.Needed(runHybridPath, envVars)))
             {
-                bool proceed = true;
-                var app = Application.Current;
-                if (app?.Dispatcher != null)
-                {
-                    proceed = app.Dispatcher.Invoke(() => ShaderPrepWindow.PrepareBeforePlay(this, envVars));
-                }
-                if (!proceed) return 0;
+                if (!prepareShaders(envVars)) return 0;
             }
 
             var psi = new ProcessStartInfo
@@ -115,6 +110,7 @@ namespace AstroHybrid.App.Services
             process.Start();
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
+            onStarted?.Invoke();
 
             return await tcs.Task;
         }
@@ -206,117 +202,6 @@ namespace AstroHybrid.App.Services
             }
             AppendDebugLog($"Shader preparation did not complete (exit {process.ExitCode}, done={sawDone}).");
             return ShaderPrep.Result.Failed;
-        }
-
-        public async Task<int> LaunchGameWithDlssAsync(AppSettings settings, HardwareInfo? hardware = null)
-        {
-            var batPath = Path.Combine(_rootDirectory, "Run-AstroHybrid-DLSS.bat");
-            if (!File.Exists(batPath))
-            {
-                throw new FileNotFoundException("Run-AstroHybrid-DLSS.bat not found", batPath);
-            }
-
-            var runHybridPath = Path.Combine(_rootDirectory, "Build", "RunHybrid");
-            if (!File.Exists(Path.Combine(runHybridPath, "AstroBot.exe")))
-            {
-                throw new FileNotFoundException("AstroBot.exe not found in RunHybrid", runHybridPath);
-            }
-
-            // Auto-heal any 01.007.000 AstroBot-NonRT*.exe created by v1.2.15-1.2.22 with the shifted .ahpat header.
-            Patch0107.RepairCorruptedHeaderIfNeeded(runHybridPath);
-
-            settings.LastLaunched = DateTime.Now;
-            _settingsManager.Save(settings);
-
-            var launchSettings = new SettingsManager(_rootDirectory).Load();
-            var selectedGpuName = hardware?.SelectedGpu?.Name;
-            var envVars = await Task.Run(() => BuildEnvironmentVariables(launchSettings, selectedGpuName));
-            // DLSS-specific overrides
-            envVars["ASTROHYBRID_DLSS"] = "1";
-            envVars["ASTROHYBRID_CUDA_HOLE"] = "1";
-
-            var psi = new ProcessStartInfo
-            {
-                FileName = "cmd.exe",
-                Arguments = $"/c \"{batPath}\"",
-                WorkingDirectory = _rootDirectory,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            };
-
-            foreach (var kvp in envVars)
-            {
-                psi.EnvironmentVariables[kvp.Key] = kvp.Value;
-            }
-
-            using var process = new Process { StartInfo = psi, EnableRaisingEvents = true };
-
-            var tcs = new TaskCompletionSource<int>();
-
-            process.Exited += (sender, e) =>
-            {
-                tcs.SetResult(process.ExitCode);
-            };
-
-            process.Start();
-
-            return await tcs.Task;
-        }
-
-        public async Task<int> LaunchGameWithFrameGenAsync(AppSettings settings, HardwareInfo? hardware = null)
-        {
-            var batPath = Path.Combine(_rootDirectory, "Run-AstroHybrid-FG.bat");
-            if (!File.Exists(batPath))
-            {
-                throw new FileNotFoundException("Run-AstroHybrid-FG.bat not found", batPath);
-            }
-
-            var runHybridPath = Path.Combine(_rootDirectory, "Build", "RunHybrid");
-            if (!File.Exists(Path.Combine(runHybridPath, "AstroBot.exe")))
-            {
-                throw new FileNotFoundException("AstroBot.exe not found in RunHybrid", runHybridPath);
-            }
-
-            // Auto-heal any 01.007.000 AstroBot-NonRT*.exe created by v1.2.15-1.2.22 with the shifted .ahpat header.
-            Patch0107.RepairCorruptedHeaderIfNeeded(runHybridPath);
-
-            settings.LastLaunched = DateTime.Now;
-            _settingsManager.Save(settings);
-
-            var launchSettings = new SettingsManager(_rootDirectory).Load();
-            var selectedGpuName = hardware?.SelectedGpu?.Name;
-            var envVars = await Task.Run(() => BuildEnvironmentVariables(launchSettings, selectedGpuName));
-            // Frame Gen specific overrides
-            envVars["ASTROHYBRID_DLSSG"] = "1";
-            envVars["ASTROHYBRID_CUDA_HOLE"] = "1";
-            envVars["ASTROHYBRID_DLSS"] = "1";
-
-            var psi = new ProcessStartInfo
-            {
-                FileName = "cmd.exe",
-                Arguments = $"/c \"{batPath}\"",
-                WorkingDirectory = _rootDirectory,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            };
-
-            foreach (var kvp in envVars)
-            {
-                psi.EnvironmentVariables[kvp.Key] = kvp.Value;
-            }
-
-            using var process = new Process { StartInfo = psi, EnableRaisingEvents = true };
-
-            var tcs = new TaskCompletionSource<int>();
-
-            process.Exited += (sender, e) =>
-            {
-                tcs.SetResult(process.ExitCode);
-            };
-
-            process.Start();
-
-            return await tcs.Task;
         }
 
         private Dictionary<string, string> BuildEnvironmentVariables(AppSettings settings, string? selectedGpuName)
@@ -551,6 +436,15 @@ namespace AstroHybrid.App.Services
             env["ASTROHYBRID_COMMIT_EPOCH_FASTPATH"] = "read";
             env["KYTY_BUFFER_RANGE_FIXES"] = "1";
             env["APS5_SAVEDATA_TRANSFER_FALLBACK"] = "1";
+
+            // CPU tab: size the renderer's threads and spin-waits to this processor. A variable already set
+            // outside the launcher wins, so manual tuning keeps working.
+            if (settings.CpuTuning == 0)
+            {
+                foreach (var kvp in CpuProfile.Variables(CpuProfile.LogicalProcessors, CpuProfile.PhysicalCores))
+                    if (string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable(kvp.Key)) && !env.ContainsKey(kvp.Key))
+                        env[kvp.Key] = kvp.Value;
+            }
 
             return env;
         }

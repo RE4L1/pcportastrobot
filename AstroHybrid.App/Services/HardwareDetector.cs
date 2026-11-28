@@ -77,8 +77,9 @@ namespace AstroHybrid.App.Services
                 else
                 {
                     // Fallback to screen bounds
-                    info.ScreenWidth = (int)System.Windows.SystemParameters.PrimaryScreenWidth;
-                    info.ScreenHeight = (int)System.Windows.SystemParameters.PrimaryScreenHeight;
+                    var bounds = System.Windows.Forms.Screen.PrimaryScreen.Bounds;
+                    info.ScreenWidth = bounds.Width;
+                    info.ScreenHeight = bounds.Height;
                 }
             }
             catch

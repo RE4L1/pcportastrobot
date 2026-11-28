@@ -154,6 +154,11 @@ namespace AstroHybrid.App.Models
         [JsonPropertyName("cpPriority")]
         public int CpPriority { get; set; } = 2;
 
+        // CPU optimization (CPU tab): 0 = automatic, sized to this processor (CpuProfile); 1 = off, the
+        // runtime's own defaults (tuned for 12+ thread CPUs).
+        [JsonPropertyName("cpuTuning")]
+        public int CpuTuning { get; set; } = 0;
+
         [JsonPropertyName("padMotion")]
         public bool MotionControls { get; set; } = true;
 
@@ -233,6 +238,7 @@ namespace AstroHybrid.App.Models
             if (DlssQuality < 0 || DlssQuality > 3) DlssQuality = 0;
             if (Controller < 0 || Controller > 4) Controller = 0;
             if (CpPriority < 0 || CpPriority > 2) CpPriority = 2;
+            if (CpuTuning < 0 || CpuTuning > 1) CpuTuning = 0;
             if (Priority != "normal" && Priority != "abovenormal" && Priority != "high")
                 Priority = "abovenormal";
 

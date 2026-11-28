@@ -1,7 +1,7 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Text;
-using AstroHybrid.App.ViewModels;
+using AstroHybrid.App.Services;
 using Xunit;
 
 namespace AstroHybrid.App.Tests
@@ -18,7 +18,7 @@ namespace AstroHybrid.App.Tests
             var path = Path.Combine(_root, "small.log");
             const string message = "startup\nErrorDeviceLost\n";
             File.WriteAllText(path, message);
-            Assert.Equal(message, MainWindowViewModel.ReadCrashLogSample(path));
+            Assert.Equal(message, CrashReport.ReadCrashLogSample(path));
         }
 
         [Theory]
@@ -30,7 +30,7 @@ namespace AstroHybrid.App.Tests
             Encoding encoding = utf16 ? Encoding.Unicode : new UTF8Encoding(false);
             File.WriteAllText(path, "startup marker\n" + new string('x', 400000) +
                 "\nMIDDLE_SENTINEL\n" + new string('y', 400000) + "\nErrorDeviceLost\n", encoding);
-            var sample = MainWindowViewModel.ReadCrashLogSample(path);
+            var sample = CrashReport.ReadCrashLogSample(path);
             Assert.Contains("startup marker", sample);
             Assert.Contains("ErrorDeviceLost", sample);
             Assert.DoesNotContain("MIDDLE_SENTINEL", sample);
