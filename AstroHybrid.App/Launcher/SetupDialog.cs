@@ -70,6 +70,7 @@ namespace AstroHybrid.App.Launcher
             BuildControllerTab();
             BuildGameplayTab();
             BuildCpuTab();
+            BuildTrophiesTab();
             BuildGameFilesTab();
 
             var setDefault = new Button { Text = "Set To Default", Location = new Point(8, 468), Size = new Size(130, 26) };
@@ -363,6 +364,130 @@ namespace AstroHybrid.App.Launcher
             Check(g, "Draw preparation tuning", () => _s.DrawPrepTuning, v => _s.DrawPrepTuning = v);
             Check(g, "Persistent shader cache", () => _s.ShaderCache, v => _s.ShaderCache = v);
             Check(g, "Hang watchdog (diagnostics, costs CPU)", () => _s.HangWatchdog, v => _s.HangWatchdog = v);
+        }
+
+        public const string TrophiesTab = "Trophies";
+
+        // Trophy list with progress: definitions from the dump's trophy00.ucp, unlocks from the runtime's
+        // _trophy file (read again whenever the tab is opened, so it is current after a play session).
+        private void BuildTrophiesTab()
+        {
+            var page = new TabPage(TrophiesTab) { UseVisualStyleBackColor = true, Padding = new Padding(8) };
+            _tabs.TabPages.Add(page);
+
+            var summary = new Label { Location = new Point(8, 8), Size = new Size(560, 20), Font = new Font(Font, FontStyle.Bold) };
+            var counts = new Label { Location = new Point(8, 28), Size = new Size(560, 18), ForeColor = SystemColors.GrayText };
+            var bar = new ProgressBar { Location = new Point(576, 12), Size = new Size(160, 16) };
+            var groupBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(576, 32), Width = 160 };
+            var images = new ImageList { ImageSize = new Size(40, 40), ColorDepth = ColorDepth.Depth32Bit };
+            var list = new ListView
+            {
+                View = View.Details, FullRowSelect = true, HeaderStyle = ColumnHeaderStyle.Nonclickable,
+                Location = new Point(8, 56), Size = new Size(730, 268), SmallImageList = images, MultiSelect = false,
+            };
+            list.Columns.Add("Trophy", 210);
+            list.Columns.Add("Description", 305);
+            list.Columns.Add("Grade", 70);
+            list.Columns.Add("Unlocked", 100);
+            page.Controls.AddRange(new Control[] { summary, counts, bar, groupBox, list });
+
+            Trophies.Package? package = null;
+            string? error = null;
+            var groupIds = new List<int?>();
+
+            void Fill()
+            {
+                list.BeginUpdate();
+                list.Items.Clear();
+                try
+                {
+                    if (package == null)
+                    {
+                        summary.Text = error ?? "Trophies appear here once the game is installed.";
+                        counts.Text = "";
+                        bar.Value = 0;
+                        return;
+                    }
+                    var unlocks = Trophies.LoadUnlocks(Trophies.UnlocksPath(_ctx.RunHybrid));
+                    Trophies.ApplyUnlocks(package, unlocks);
+                    int sel = Math.Max(0, groupBox.SelectedIndex);
+                    var shown = package.List.Where(t => groupIds.Count == 0 || groupIds[sel] == null || t.GroupId == groupIds[sel]).ToList();
+                    int pct = Trophies.Percent(shown);
+                    bar.Value = pct;
+                    summary.Text = $"{package.Title}: {shown.Count(t => t.Unlocked)} of {shown.Count} trophies ({pct}%)";
+                    string Count(char g) => $"{shown.Count(t => t.Grade == g && t.Unlocked)}/{shown.Count(t => t.Grade == g)}";
+                    counts.Text = $"Platinum {Count('P')}    Gold {Count('G')}    Silver {Count('S')}    Bronze {Count('B')}";
+                    foreach (var t in shown.OrderByDescending(t => t.Unlocked).ThenBy(t => t.Id))
+                    {
+                        bool secret = t.Hidden && !t.Unlocked;
+                        var key = t.Unlocked ? $"{t.Id}" : $"{t.Id}-locked";
+                        var item = new ListViewItem(secret ? "Hidden trophy" : t.Name, key);
+                        item.SubItems.Add(secret ? "Keep playing to reveal this trophy." : t.Detail);
+                        item.SubItems.Add(t.Grade switch { 'P' => "Platinum", 'G' => "Gold", 'S' => "Silver", _ => "Bronze" });
+                        item.SubItems.Add(t.UnlockedAt is DateTime when ? (when == DateTime.MinValue ? "Yes" : when.ToString("g")) : "");
+                        if (!t.Unlocked) item.ForeColor = SystemColors.GrayText;
+                        list.Items.Add(item);
+                    }
+                }
+                catch (Exception ex) { summary.Text = $"Could not read trophies: {ex.Message}"; }
+                finally { list.EndUpdate(); }
+            }
+
+            void Load()
+            {
+                if (package != null) return;
+                try
+                {
+                    var path = Trophies.FindPackage(_ctx.Settings.GameDumpPath, _ctx.RunHybrid);
+                    if (path == null) { error = "No trophy data found (sce_sys\\trophy2\\trophy00.ucp in the game dump)."; return; }
+                    int lang = _s.Language >= 0 ? _s.Language : LauncherService.WindowsLanguage();
+                    package = Trophies.Load(path, Trophies.LocaleFor(lang));
+                    foreach (var t in package.List)
+                    {
+                        if (t.IconPng == null) continue;
+                        using var ms = new MemoryStream(t.IconPng);
+                        using var src = Image.FromStream(ms);
+                        images.Images.Add($"{t.Id}", new Bitmap(src, images.ImageSize));
+                        // Locked: the icon in grey, as on the console.
+                        var grey = new Bitmap(images.ImageSize.Width, images.ImageSize.Height);
+                        using (var g = Graphics.FromImage(grey))
+                        {
+                            var m = new System.Drawing.Imaging.ColorMatrix(new[]
+                            {
+                                new[] { .3f, .3f, .3f, 0, 0 }, new[] { .59f, .59f, .59f, 0, 0 }, new[] { .11f, .11f, .11f, 0, 0 },
+                                new[] { 0f, 0, 0, .55f, 0 }, new[] { 0f, 0, 0, 0, 1 },
+                            });
+                            using var attrs = new System.Drawing.Imaging.ImageAttributes();
+                            attrs.SetColorMatrix(m);
+                            g.DrawImage(src, new Rectangle(Point.Empty, grey.Size), 0, 0, src.Width, src.Height, GraphicsUnit.Pixel, attrs);
+                        }
+                        images.Images.Add($"{t.Id}-locked", grey);
+                    }
+                    groupBox.Items.Add("All trophies");
+                    groupIds.Add(null);
+                    foreach (var g in package.Groups.OrderBy(g => g.Key))
+                    {
+                        groupBox.Items.Add(g.Key < 0 ? "Base game" : g.Value);
+                        groupIds.Add(g.Key);
+                    }
+                    groupBox.SelectedIndex = 0;
+                }
+                catch (Exception ex) { error = $"Could not read trophies: {ex.Message}"; Log.Exception(ex); }
+            }
+
+            void Open()
+            {
+                if (_tabs.SelectedTab != page) return;
+                UseWaitCursor = true;
+                Load();
+                Fill();
+                UseWaitCursor = false;
+            }
+            groupBox.SelectedIndexChanged += (s, e) => Fill();
+            _tabs.SelectedIndexChanged += (s, e) => Open();
+            // Opened straight on this tab (Trophies on the title screen): the tab was selected before the
+            // window existed, so no change event came.
+            Shown += (s, e) => Open();
         }
 
         private void BuildGameFilesTab()

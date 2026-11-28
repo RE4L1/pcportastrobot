@@ -64,19 +64,8 @@ namespace AstroHybrid.App.Services
             env["KYTY_DRAW_PREP_SPIN_US"] = "4";
             env["KYTY_DRAW_PREP_COLD_SPIN_US"] = "0";
             env["KYTY_DRAW_PREP_STEAL"] = "1";
-            // Background pipeline/shader threads: half the hardware threads at most, so compiling during play
-            // does not starve the game.
-            var bg = Math.Max(2, threads / 2).ToString();
-            foreach (var name in new[] { "KYTY_PIPELINE_PREFETCH_THREADS", "KYTY_PIPELINE_PREWARM_THREADS", "KYTY_PIPELINE_SKIP_THREADS",
-                                         "KYTY_PIPELINE_FAST_FIRST_THREADS", "KYTY_PIPELINE_JOURNAL_THREADS", "KYTY_SHADER_PRECOMPILE_THREADS" })
-                env[name] = bg;
-            // Without SMT a reserved core is a whole eighth of the CPU taken from the game: keep it, but do not
-            // re-pin and re-assert the reservation every frame.
-            if (!smt)
-            {
-                env["KYTY_CPU_RESERVE_REASSERT"] = "0";
-                env["KYTY_CPU_RESERVE_REPIN"] = "0";
-            }
+            // (Background pipeline/shader threads already default to 1-2 during play: left as they are.)
+            _ = smt;
             return env;
         }
     }

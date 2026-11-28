@@ -204,6 +204,9 @@ namespace AstroHybrid.App.Services
             return ShaderPrep.Result.Failed;
         }
 
+        public Dictionary<string, string> GameEnvironment(AppSettings settings, HardwareInfo? hardware) =>
+            BuildEnvironmentVariables(settings, hardware?.SelectedGpu?.Name);
+
         private Dictionary<string, string> BuildEnvironmentVariables(AppSettings settings, string? selectedGpuName)
         {
             var env = new Dictionary<string, string>();

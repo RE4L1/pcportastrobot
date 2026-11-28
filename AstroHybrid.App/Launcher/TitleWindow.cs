@@ -11,7 +11,7 @@ namespace AstroHybrid.App.Launcher
     // PC ports open. Mouse or keyboard (Up / Down / Enter, Esc quits). Drag anywhere to move it.
     public sealed class TitleWindow : Form
     {
-        private static readonly string[] Items = { "Play", "Options", "Quit" };
+        private static readonly string[] Items = { "Play", "Trophies", "Options", "Quit" };
         private readonly LauncherContext _ctx;
         private readonly Rectangle[] _hit = new Rectangle[Items.Length];
         private int _hover = -1;
@@ -178,8 +178,9 @@ namespace AstroHybrid.App.Launcher
             switch (item)
             {
                 case 0: _ = PlayAsync(); break;
-                case 1: OpenOptions(null); break;
-                case 2: Close(); break;
+                case 1: OpenOptions(SetupDialog.TrophiesTab); break;
+                case 2: OpenOptions(null); break;
+                case 3: Close(); break;
             }
         }
 

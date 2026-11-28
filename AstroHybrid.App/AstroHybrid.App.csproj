@@ -65,6 +65,7 @@
     <Compile Include="Launcher\ShaderPrepDialog.cs" />
     <Compile Include="Services\CpuProfile.cs" />
     <Compile Include="Services\CrashReport.cs" />
+    <Compile Include="Services\Trophies.cs" />
     <Compile Include="Models\AppSettings.cs" />
     <Compile Include="Models\GameInfo.cs" />
     <Compile Include="Models\HardwareInfo.cs" />

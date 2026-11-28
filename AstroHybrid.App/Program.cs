@@ -35,13 +35,25 @@ namespace AstroHybrid.App
                 return RunSync(() => HeadlessSetupAsync(root, args[1]));
             if (args.Length == 1 && (args[0] == "--play" || args[0].Equals("-nolauncher", StringComparison.OrdinalIgnoreCase)))
                 return RunSync(() => HeadlessPlayAsync(root));
+            // --env: prints the environment Play gives the game (KEY=VALUE lines), for benchmarks and bug reports.
+            if (args.Length == 1 && args[0] == "--env")
+            {
+                var settings = new SettingsManager(root).Load();
+                var hardware = new HardwareDetector().DetectHardware();
+                hardware.SelectGpu(settings.Gpu);
+                foreach (var kvp in new LauncherService(root).GameEnvironment(settings, hardware))
+                    Console.Out.WriteLine($"{kvp.Key}={kvp.Value}");
+                return 0;
+            }
             if (args.Length == 1 && args[0] == "--remove-game")
                 return RunSync(async () => { await new InstallationManager(root).UninstallAsync(true); return 0; });
 
             var context = new LauncherContext(root);
-            if (args.Any(a => a == "--options"))
+            int optionsAt = Array.IndexOf(args, "--options");
+            if (optionsAt >= 0)
             {
-                using var dialog = new SetupDialog(context);
+                // --options [tab]: only the Setup dialog, optionally on a tab ("Trophies", "Game Files", ...).
+                using var dialog = new SetupDialog(context, optionsAt + 1 < args.Length ? args[optionsAt + 1] : null);
                 return dialog.ShowDialog() == DialogResult.OK ? 0 : 1;
             }
 
