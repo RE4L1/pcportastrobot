@@ -1,0 +1,278 @@
+From 11c111461415ea75802c348fbc270a99d0febb5f Mon Sep 17 00:00:00 2001
+From: x <x@x>
+Date: Sat, 28 Nov 2026 18:12:09 +0200
+Subject: [PATCH] feat(hybrid): keep the game's aspect ratio in resized
+ windows; trophy unlock notifications
+
+KYTY_PRESENT_KEEP_ASPECT (default on; 0 stretches as before): a window resized to another shape
+shows the game centred at its own aspect ratio with black bars. The blit path clears the image and
+blits into the fitted rectangle; the overlay plane uses the same rectangle; the box-downscale filter
+steps aside while bars show; FSR frame generation's own swapchain keeps the full window.
+
+KYTY_TROPHY_WATCH / KYTY_TROPHY_PACKAGE: AnyPS5 records trophy unlocks in its own file. A watcher
+thread (started on the first present) polls that file and shows each new unlock through the system
+overlay's notification (NotifyTrophyUnlocked) with the trophy's name, grade and icon read from the
+title's trophy00.ucp. Unlocks already in the file at start are not announced.
+---
+ src/graphics/presentation/systemOverlay.cpp   | 87 ++++++++++++++++++
+ .../presentation/window/swapchain.cpp         | 88 +++++++++++++++++--
+ 2 files changed, 167 insertions(+), 8 deletions(-)
+
+diff --git a/src/graphics/presentation/systemOverlay.cpp b/src/graphics/presentation/systemOverlay.cpp
+index 4f167529..532b8e05 100644
+--- a/src/graphics/presentation/systemOverlay.cpp
++++ b/src/graphics/presentation/systemOverlay.cpp
+@@ -6,6 +6,7 @@
+ #include "common/localization.h"
+ #include "common/logging/log.h"
+ #include "common/stringUtils.h"
++#include "common/trophies.h"
+ #include "gpu_blit_shaders/gpu_imgui_hdr_spv.h"
+ #include "graphics/host_gpu/graphicContext.h"
+ #include "graphics/presentation/ddsImage.h"
+@@ -31,6 +32,10 @@
+ #include <cstring>
+ #include <deque>
+ #include <fmt/format.h>
++#include <fstream>
++#include <set>
++#include <sstream>
++#include <thread>
+ #include <initializer_list>
+ #include <limits>
+ #include <memory>
+@@ -711,7 +716,12 @@ void ShutdownSystemOverlayInput() {
+ 	g_input_window = nullptr;
+ }
+ 
++namespace {
++void StartTrophyFileWatch();
++} // namespace
++
+ SystemOverlayVisualState GetSystemOverlayVisualState() noexcept {
++	StartTrophyFileWatch();
+ 	const auto core   = CoreIme::GetVisualState();
+ 	const auto dialog = DialogIme::GetVisualState();
+ 	const auto system = SystemDialog::GetVisualState();
+@@ -1932,6 +1942,83 @@ struct SystemOverlay::Impl {
+ 	std::chrono::steady_clock::time_point       last_frame;
+ };
+ 
++namespace {
++
++// AstroHybrid: trophies unlock in AnyPS5's libSceNpTrophy2, outside this DLL. KYTY_TROPHY_WATCH names
++// the file it writes ("<id> <tick>" per line) and KYTY_TROPHY_PACKAGE the title's trophy00.ucp; a new
++// id in the file shows the same unlock notification as Kyty's own libTrophy. Unlocks already in the
++// file when the game starts are not announced.
++std::set<int> ReadUnlockedIds(const std::filesystem::path& path) {
++	std::set<int>  ids;
++	std::ifstream  file(path);
++	std::string    line;
++	while (std::getline(file, line)) {
++		std::istringstream fields(line);
++		int                id = -1;
++		if (fields >> id && id >= 0) {
++			ids.insert(id);
++		}
++	}
++	return ids;
++}
++
++void StartTrophyFileWatch() {
++	static std::once_flag once;
++	std::call_once(once, [] {
++		const char* watch   = std::getenv("KYTY_TROPHY_WATCH");
++		const char* package = std::getenv("KYTY_TROPHY_PACKAGE");
++		std::printf("[trophy] notifications: KYTY_TROPHY_WATCH=%s KYTY_TROPHY_PACKAGE=%s\n",
++		            watch != nullptr ? watch : "(unset)", package != nullptr ? package : "(unset)");
++		std::fflush(stdout);
++		if (watch == nullptr || package == nullptr || watch[0] == '\0' || package[0] == '\0') {
++			return;
++		}
++		const char* language_value = std::getenv("ANYPS5_LANGUAGE");
++		const int   language       = language_value != nullptr ? std::atoi(language_value) : 1;
++		std::printf("[trophy] notifications: watching %s\n", watch);
++		std::fflush(stdout);
++		try {
++		std::thread([file = std::filesystem::path(watch), ucp = std::filesystem::path(package), language] {
++			std::error_code                         error;
++			std::set<int>                           seen = ReadUnlockedIds(file);
++			std::optional<Common::Trophies::Package> trophies;
++			auto                                    last_write = std::filesystem::last_write_time(file, error);
++			for (;;) {
++				std::this_thread::sleep_for(std::chrono::milliseconds(500));
++				const auto write = std::filesystem::last_write_time(file, error);
++				if (error || write == last_write) {
++					continue;
++				}
++				last_write = write;
++				for (const int id: ReadUnlockedIds(file)) {
++					if (!seen.insert(id).second) {
++						continue;
++					}
++					if (!trophies) {
++						trophies = Common::Trophies::LoadPackage(ucp, language);
++						std::printf("[trophy] notifications: %zu trophies from %s\n",
++						             trophies->trophies.size(), ucp.string().c_str());
++					}
++					const auto found = trophies->trophies.find(id);
++					if (found == trophies->trophies.end()) {
++						std::printf("[trophy] notifications: trophy %d is not in the package\n", id);
++						continue;
++					}
++					std::printf("[trophy] notifications: showing trophy %d \"%s\"\n", id,
++					             found->second.name.c_str());
++					std::fflush(stdout);
++					NotifyTrophyUnlocked(found->second.name, found->second.grade, found->second.icon_png);
++				}
++			}
++		}).detach();
++		} catch (const std::system_error&) {
++			// No thread: unlocks are still recorded, only the notification is not shown.
++		}
++	});
++}
++
++} // namespace
++
+ SystemOverlay::SystemOverlay(GraphicContext& graphics): m_impl(std::make_unique<Impl>(graphics)) {}
+ 
+ SystemOverlay::~SystemOverlay() = default;
+diff --git a/src/graphics/presentation/window/swapchain.cpp b/src/graphics/presentation/window/swapchain.cpp
+index 901a3905..94c7a6b2 100644
+--- a/src/graphics/presentation/window/swapchain.cpp
++++ b/src/graphics/presentation/window/swapchain.cpp
+@@ -332,6 +332,9 @@ private:
+ 	vk::Pipeline                   m_overlay_pipeline    = nullptr;
+ 	vk::Sampler                    m_overlay_sampler     = nullptr;
+ 	PresentFilter                  m_filter; // KYTY_PRESENT_BOX_DOWNSCALE
++	// KYTY_PRESENT_KEEP_ASPECT: where this frame's picture lands in the window (the whole window, or
++	// a centred rectangle with black bars when the window's shape differs from the game's).
++	vk::Rect2D                     m_present_rect {};
+ 	uint32_t                       m_image_index         = static_cast<uint32_t>(-1);
+ 	uint32_t                       m_frame_index         = 0;
+ };
+@@ -766,6 +769,45 @@ bool Swapchain::PrepareSystemOverlay() {
+ 	return m_system_overlay->PrepareFrame(m_extent, m_format, ImageCount());
+ }
+ 
++// KYTY_PRESENT_KEEP_ASPECT (default on; 0 stretches the picture to the window as before): a window
++// resized to another shape shows the game at its own aspect ratio, centred, with black bars.
++static bool PresentKeepAspectEnabled() {
++	static const bool enabled = [] {
++		const auto* value = std::getenv("KYTY_PRESENT_KEEP_ASPECT");
++		return value == nullptr || std::strcmp(value, "0") != 0;
++	}();
++	return enabled;
++}
++
++// The largest rectangle of the source's shape that fits the target, centred. Shapes within 0.5% of
++// each other count as equal (no one-pixel bars from rounding).
++static vk::Rect2D PresentFitRect(vk::Extent2D source, vk::Extent2D target) {
++	const vk::Rect2D full {{0, 0}, target};
++	if (source.width == 0 || source.height == 0 || target.width == 0 || target.height == 0) {
++		return full;
++	}
++	const uint64_t source_ratio = uint64_t {source.width} * target.height;
++	const uint64_t target_ratio = uint64_t {target.width} * source.height;
++	if (source_ratio * 1000 >= target_ratio * 995 && source_ratio * 1000 <= target_ratio * 1005) {
++		return full;
++	}
++	vk::Rect2D rect {};
++	if (source_ratio > target_ratio) {
++		// Wider than the window: full width, bars above and below.
++		rect.extent.width  = target.width;
++		rect.extent.height = std::max<uint32_t>(
++		    1, static_cast<uint32_t>(uint64_t {target.width} * source.height / source.width));
++	} else {
++		// Narrower: full height, bars left and right.
++		rect.extent.height = target.height;
++		rect.extent.width  = std::max<uint32_t>(
++		    1, static_cast<uint32_t>(uint64_t {target.height} * source.width / source.height));
++	}
++	rect.offset.x = static_cast<int32_t>((target.width - rect.extent.width) / 2);
++	rect.offset.y = static_cast<int32_t>((target.height - rect.extent.height) / 2);
++	return rect;
++}
++
+ // KYTY_PRESENT_BOX_DOWNSCALE=1: present 1-2x downscales with PresentFilter (windowInternal.h).
+ static bool PresentBoxDownscaleEnabled() {
+ 	static const bool enabled = [] {
+@@ -1054,12 +1096,16 @@ void Swapchain::DrawOverlay(vk::CommandBuffer command, const Presenter::Layer& l
+ 	rendering.colorAttachmentCount = 1;
+ 	rendering.pColorAttachments    = &attachment;
+ 	command.beginRendering(&rendering);
+-	const vk::Viewport viewport {
+-	    0.0f, 0.0f, static_cast<float>(m_extent.width), static_cast<float>(m_extent.height),
+-	    0.0f, 1.0f};
+-	const vk::Rect2D scissor {{0, 0}, m_extent};
++	// The game's overlay plane lands where its picture does (KYTY_PRESENT_KEEP_ASPECT).
++	const vk::Rect2D target = m_present_rect.extent.width != 0 ? m_present_rect : vk::Rect2D {{0, 0}, m_extent};
++	const vk::Viewport viewport {static_cast<float>(target.offset.x),
++	                             static_cast<float>(target.offset.y),
++	                             static_cast<float>(target.extent.width),
++	                             static_cast<float>(target.extent.height),
++	                             0.0f,
++	                             1.0f};
+ 	command.setViewport(0, 1, &viewport);
+-	command.setScissor(0, 1, &scissor);
++	command.setScissor(0, 1, &target);
+ 	command.draw(3, 1, 0, 0);
+ 	command.endRendering();
+ }
+@@ -1075,7 +1121,17 @@ void Swapchain::RecordPresentCommands(CommandBuffer& command, Presenter::Frame*
+ 	const vk::Extent2D source_extent =
+ 	    source != nullptr ? vk::Extent2D {source->image.extent.width, source->image.extent.height}
+ 	                      : vk::Extent2D {};
+-	const bool filtered = source != nullptr && PresentBoxDownscaleEnabled() &&
++	// KYTY_PRESENT_KEEP_ASPECT: not with FSR frame generation, whose swapchain composes the HUD-less
++	// copy at the full window size itself.
++	m_present_rect = vk::Rect2D {{0, 0}, m_extent};
++	if (source != nullptr && PresentKeepAspectEnabled() &&
++	    !Fsr::OwnsSwapchain(static_cast<VkSwapchainKHR>(m_handle))) {
++		m_present_rect = PresentFitRect(source_extent, m_extent);
++	}
++	const bool boxed = m_present_rect.extent.width != m_extent.width ||
++	                   m_present_rect.extent.height != m_extent.height;
++	// The box filter draws the whole window; with bars the blit below does the scaling.
++	const bool filtered = source != nullptr && !boxed && PresentBoxDownscaleEnabled() &&
+ 	                      PresentNeedsFilter(source_extent, m_extent);
+ 	// ASTROHYBRID_FSRFG (renderer/fsr.h): the HUD-less copy of this frame was scaled with the blit
+ 	// below, so it is used with that blit only.
+@@ -1129,6 +1185,20 @@ void Swapchain::RecordPresentCommands(CommandBuffer& command, Presenter::Frame*
+ 		m_filter.Record(m_window.graphic_ctx.device, vk_command, source->view, 0, source_extent,
+ 		                m_image_views[m_image_index], m_format, m_extent);
+ 	} else if (source != nullptr) {
++		if (boxed) {
++			// Black bars: clear the whole image, then blit into the centred rectangle.
++			const vk::ClearColorValue black {};
++			vk_command.clearColorImage(m_images[m_image_index], vk::ImageLayout::eTransferDstOptimal,
++			                           &black, 1, &to_transfer.subresourceRange);
++			vk::ImageMemoryBarrier cleared = to_transfer;
++			cleared.srcAccessMask          = vk::AccessFlagBits::eTransferWrite;
++			cleared.dstAccessMask          = vk::AccessFlagBits::eTransferWrite;
++			cleared.oldLayout              = vk::ImageLayout::eTransferDstOptimal;
++			cleared.newLayout              = vk::ImageLayout::eTransferDstOptimal;
++			vk_command.pipelineBarrier(vk::PipelineStageFlagBits::eTransfer,
++			                           vk::PipelineStageFlagBits::eTransfer, vk::DependencyFlags {}, 0,
++			                           nullptr, 0, nullptr, 1, &cleared);
++		}
+ 		vk::ImageBlit region {};
+ 		region.srcSubresource.aspectMask     = vk::ImageAspectFlagBits::eColor;
+ 		region.srcSubresource.mipLevel       = 0;
+@@ -1141,8 +1211,10 @@ void Swapchain::RecordPresentCommands(CommandBuffer& command, Presenter::Frame*
+ 		region.dstSubresource.mipLevel       = 0;
+ 		region.dstSubresource.baseArrayLayer = 0;
+ 		region.dstSubresource.layerCount     = 1;
+-		region.dstOffsets[1].x               = static_cast<int>(m_extent.width);
+-		region.dstOffsets[1].y               = static_cast<int>(m_extent.height);
++		region.dstOffsets[0].x               = m_present_rect.offset.x;
++		region.dstOffsets[0].y               = m_present_rect.offset.y;
++		region.dstOffsets[1].x = m_present_rect.offset.x + static_cast<int>(m_present_rect.extent.width);
++		region.dstOffsets[1].y = m_present_rect.offset.y + static_cast<int>(m_present_rect.extent.height);
+ 		region.dstOffsets[1].z               = 1;
+ 		vk_command.blitImage(source->image.image, vk::ImageLayout::eTransferSrcOptimal,
+ 		                     m_images[m_image_index], vk::ImageLayout::eTransferDstOptimal, 1,
+-- 
+2.56.1.windows.1
+

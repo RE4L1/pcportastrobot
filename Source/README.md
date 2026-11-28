@@ -52,6 +52,17 @@ Build (Windows, Visual Studio 2022 Build Tools x64 environment, LLVM 22.1.3 clan
 4. `python -I tools/hybrid/build_kyty_gpu.py <build> <out>` links `<out>\kyty_gpu.dll` from the
    emulator's objects and the bridge.
 
+### This fork's additions
+
+- `0088-feat-hybrid-keep-aspect-ratio-and-trophy-notifications.patch`: a resized window keeps the game's
+  aspect ratio with black bars (`KYTY_PRESENT_KEEP_ASPECT`, default on), and AnyPS5's trophy unlocks show
+  the in-game unlock notification (`KYTY_TROPHY_WATCH`, `KYTY_TROPHY_PACKAGE`; the launcher sets all three).
+- `Tools/hybrid/build-kyty-local.cmd` builds the DLL from paths given in the environment. Tested
+  2026-11-28: Kyty tag above + all `Source/kyty-hybrid` patches, LLVM 23.1.6 clang-cl, Vulkan SDK
+  1.4.363.0, Streamline 2.14.16 (`include`, `external/ngx-sdk`), FidelityFX SDK v2.4.0 headers, PGO from
+  `C:\kyty-src19` (a junction to the checkout). Set `git config core.autocrlf false` in the Kyty checkout
+  and apply patches exported byte-exact (`git cat-file blob`), or `git am` fails on line endings.
+
 ## AnyPS5 system libraries and relinker
 
 Base: https://github.com/boykopovar/AnyPS5, commit `319621ba2e578bd053b0baba2877fe70520e0737` (on `main`).
