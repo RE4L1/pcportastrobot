@@ -290,8 +290,9 @@ namespace AstroHybrid.App.Launcher
             {
                 Check(g, "DLSS Frame Generation on RTX 20/30 (third-party layer)", () => _s.AllowRtx30FgOverride,
                     v => { _s.AllowRtx30FgOverride = v; if (v && _s.Upscale != 1) { _s.UpscaleAuto = false; _s.Upscale = 1; } _ctx.Sanitize(_s); },
-                    tip: "Needs a layer you install yourself in the game folder (version.dll and its .ini, e.g. a Vulkan-capable fork " +
-                         "of dlssg_for_sm86, or OpenDLSSG). Unofficial: expect lower image quality or crashes; turn it off if the game misbehaves.");
+                    tip: "Needs a layer you install yourself in the game folder (version.dll and its .ini). As of November 2026 no layer " +
+                         "enables this for Vulkan games: dlssg_for_sm86 0.4.1 loads, but NVIDIA's NGX still answers 'adapter unsupported' " +
+                         "on the Vulkan path and Streamline turns frame generation off. AMD FSR Frame Generation below works on any GPU.");
                 var layerStatus = new Label { AutoSize = false, Dock = DockStyle.Fill, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
                 var openFolder = new Button { Text = "Open Game Folder", Width = 130, Anchor = AnchorStyles.Left };
                 openFolder.Click += (s, e) =>
