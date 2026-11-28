@@ -4,9 +4,11 @@
 # Nothing from the game is included: no executable, no game files, no saves, no pipeline cache. Each
 # player's own dump is converted by the app's setup (Services\GameSetup.cs).
 # Usage: powershell -NoProfile -ExecutionPolicy Bypass -File Tools\release\make_release.ps1 [-Out E:\...] [-Version 1.0.0]
+# -AppOnly stages and checks only the launcher (exe, libraries, WebView2 loaders, config) and stops there.
 param(
     [string]$Out = 'E:\AstroHybrid-Work\release',
-    [string]$Version = '1.0.0'
+    [string]$Version = '1.0.0',
+    [switch]$AppOnly
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
@@ -18,7 +20,28 @@ New-Item -ItemType Directory -Force $run, (Join-Path $stage 'tools'), (Join-Path
 
 # The app (built with MSBuild, Release) and its libraries.
 $app = Join-Path $root 'AstroHybrid.App\bin\Release'
-Get-ChildItem $app -File | Where-Object { $_.Extension -in '.exe', '.dll' } | Copy-Item -Destination $stage
+# Microsoft.Web.WebView2.Wpf.dll comes with the WebView2 package but the launcher is WinForms: left out.
+Get-ChildItem $app -File | Where-Object { $_.Extension -in '.exe', '.dll' -and $_.Name -ne 'Microsoft.Web.WebView2.Wpf.dll' } |
+    Copy-Item -Destination $stage
+# Edge WebView2 (the trophy rarity update window): the managed assemblies above call the native
+# WebView2Loader.dll, which .NET Framework finds in runtimes\win-<arch>\native next to the exe. Without it the
+# window cannot start. The WebView2 runtime itself ships with Windows 10/11 and is not bundled.
+foreach ($arch in 'win-x64', 'win-x86', 'win-arm64') {
+    $loader = Join-Path $app "runtimes\$arch\native\WebView2Loader.dll"
+    if (-not (Test-Path $loader)) {
+        if ($arch -eq 'win-x64') { throw "$loader is missing: rebuild the app (msbuild /restore) so the WebView2 package's loader is copied" }
+        Write-Warning "$loader missing: no WebView2 loader for $arch"
+        continue
+    }
+    $dest = Join-Path $stage "runtimes\$arch\native"
+    New-Item -ItemType Directory -Force $dest | Out-Null
+    Copy-Item $loader $dest
+}
+foreach ($f in 'WebView2.license.txt', 'WebView2.notice.txt') {
+    $path = Join-Path $root "licenses\$f"
+    if (-not (Test-Path $path)) { throw "licenses\$f is missing (the WebView2 SDK's LICENSE.txt / NOTICE.txt)" }
+    Copy-Item $path (Join-Path $stage 'licenses')
+}
 # The build's generated config: it carries the assembly binding redirects the app needs.
 $config = Join-Path $root 'AstroHybrid.App\obj\Release\AstroHybrid.exe.config'
 if (-not (Select-String -Path $config -Pattern 'bindingRedirect' -Quiet)) { throw 'generated config has no binding redirects' }
@@ -40,6 +63,10 @@ foreach ($node in $redirects) {
 }
 # Reject stale dependency DLLs before they reach a release. Package upgrades can otherwise leave the old copies in bin\Release.
 & (Join-Path $root 'Tests\test_managed_dependencies.ps1') -AppDir $stage
+if ($AppOnly) {
+    "{0}: launcher staged in {1} ({2:N0} files)" -f $name, $stage, (Get-ChildItem $stage -Recurse -File).Count
+    return
+}
 Copy-Item (Join-Path $root 'Run-AstroHybrid.bat') $stage
 # RecompLauncher reads it from the top of the zip, next to AstroHybrid.exe.
 Copy-Item (Join-Path $root 'recomplauncher.json') $stage
@@ -127,12 +154,13 @@ No game files are included here.
 
 1. Extract the zip into a new, empty folder with about 1 GB free (the game itself stays where your
    source is). To update an existing install, use the app's Update button or extract over that folder.
-2. Start AstroHybrid.exe. Select your dump folder or any standalone .zar and click Check source.
-   The quick check validates the index and required startup files with byte progress; optional game-data
-   blocks are not all decompressed before Install. Setup builds the game for Windows in about 2 minutes
-   and only extracts the startup files it needs; your source is only read, never changed.
-3. The app picks the best settings for your PC once; change them on the Graphics and Controller pages.
-4. Press Play.
+2. Start AstroHybrid.exe. On the first start Options opens on the Game Files tab: select your dump folder
+   or any standalone .zar, click Check Source, then Install. Setup builds the game for Windows in about
+   2 minutes and only extracts the startup files it needs; your source is only read, never changed.
+3. The app picks the best settings for your PC once; change them under Options (Display, Graphics,
+   Controller, Gameplay, CPU). Set To Default picks them again.
+4. Press Play. Trophies on the main menu lists your trophies, progress and rarity (Update Rarity reads
+   the current PSN and PSNProfiles rates from psnprofiles.com).
 
 Tested version: 01.019.000. Other versions are accepted: faster lighting and real-time game speed turn
 themselves off when the version's code differs, everything else works the same way.
@@ -145,10 +173,11 @@ Logs: Logs\hybrid-run.*.log, Logs\setup.log.
 Source and full results log: https://github.com/imnotsharingmyname/pcportastrobot
 Intel processors: setup converts the game's AMD-only instructions for you (updating from 1.0.2 or older:
 the app offers to convert the game again at its first start).
-Language and VSync: Advanced and Graphics pages.
+Language and VSync: Options, Display tab. Start the game without the launcher: AstroHybrid.exe -nolauncher.
 
 Not affiliated with Sony Interactive Entertainment, Team ASOBI, NVIDIA or AMD. NVIDIA and AMD FSR runtime
-files and the Noto fonts (SIL Open Font License) are redistributed under the licences in the licenses folder.
+files, the Microsoft Edge WebView2 SDK loader and the Noto fonts (SIL Open Font License) are redistributed
+under the licences in the licenses folder.
 "@ | Set-Content -Encoding UTF8 (Join-Path $stage 'README.txt')
 
 # Guard: nothing from a game dump or a play session.
