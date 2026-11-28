@@ -18,9 +18,12 @@ $Extra = @{
     'w4'      = @{ KYTY_DRAW_PREP_WORKERS = '4' }
     'nosteal' = @{ KYTY_DRAW_PREP_STEAL = '0' }
     'reserveoff' = @{ KYTY_CPU_RESERVE = 'off' }
+    'coarse'  = @{ APS5_COARSE_TIMED_WAITS = '1' }
     'hot'     = @{ KYTY_HOT_PAGE_MAX = '8192'; KYTY_HOT_PAGE_FRAMES = '2'; KYTY_HOT_PAGE_QUIET_FRAMES = '30' }
     'hotahead' = @{ KYTY_HOT_PAGE_MAX = '8192'; KYTY_HOT_PAGE_FRAMES = '2'; KYTY_HOT_PAGE_QUIET_FRAMES = '30'; KYTY_FAULT_AHEAD_ADAPT = '2048' }
 }
+# The launcher keeps its settings in memory and saves them back: running both mixes their settings.
+if (Get-Process AstroHybrid -ErrorAction SilentlyContinue) { throw 'Close the AstroHybrid launcher first: it would overwrite the settings this script changes and restores' }
 $settingsPath = Join-Path $Install 'Build\astrohybrid-settings.json'
 $originalSettings = [IO.File]::ReadAllText($settingsPath)
 # A copy that survives the script being killed (the finally block below then never runs).
