@@ -61,13 +61,12 @@
   <ItemGroup>
     <Compile Include="Program.cs" />
     <Compile Include="Launcher\LauncherContext.cs" />
+    <Compile Include="Launcher\LauncherFonts.cs" />
     <Compile Include="Launcher\SetupDialog.cs" />
     <Compile Include="Launcher\TitleWindow.cs" />
     <Compile Include="Launcher\ShaderPrepDialog.cs" />
     <Compile Include="Launcher\RarityUpdateDialog.cs" />
-    <Compile Include="Services\CpuProfile.cs" />
     <Compile Include="Services\CrashReport.cs" />
-    <Compile Include="Services\FrameGenLayer.cs" />
     <Compile Include="Services\Trophies.cs" />
     <Compile Include="Models\AppSettings.cs" />
     <Compile Include="Models\GameInfo.cs" />

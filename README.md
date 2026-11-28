@@ -86,16 +86,6 @@ Command line: `--setup "<dump folder or .zar>"` runs setup headless; `--play` or
   driver refused, so the context was never created) are reduced. Tested on an Arc B390 with XeSS: 46 FPS
   on screen with the game at 23 FPS.
 - Frame Generation is active while the game window is focused. Do not combine it with NVIDIA Smooth Motion.
-- **DLSS Frame Generation on RTX 20/30 (unofficial, opt-in):** Options → Graphics → *DLSS Frame Generation on
-  RTX 20/30 (third-party layer)*. It only lets the launcher offer DLSS frame generation (up to 4x) on those
-  cards. The frames would come from a layer you install yourself next to the game in `Build\RunHybrid`
-  (`version.dll` and its `.ini`); the launcher shows whether one is found and never downloads one.
-  **Status (2026-11-28, RTX 3060 Ti, driver 580.88): no layer works with this Vulkan game yet.**
-  dlssg_for_sm86 0.4.1 loads and reports the GPU to Streamline as RTX 40-class, but during `slInit`
-  Streamline asks NVIDIA's NGX core through its Vulkan path, which answers `AdapterUnsupported` for frame
-  generation, so the DLSS-G plugin turns itself off. The layer's frame generation route is D3D12-only, and
-  the Vulkan fork's own `VULKAN_SUPPORT.md` says Vulkan support is not in its release. On RTX 20/30 use
-  *AMD FSR Frame Generation* (2x, any GPU) instead.
 
 ## Status
 

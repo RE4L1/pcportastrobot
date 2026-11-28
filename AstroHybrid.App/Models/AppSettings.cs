@@ -159,13 +159,6 @@ namespace AstroHybrid.App.Models
         [JsonPropertyName("keepAspect")]
         public bool KeepAspect { get; set; } = true;
 
-        // CPU optimization (CPU tab): 0 = experimental profile sized to this processor (CpuProfile); 1 = off,
-        // the runtime's own defaults. Off by default: A/B runs on an 8-thread i7-9700F (Tests/cpu_bench.ps1,
-        // Sky Garden, 2026-11-28) showed no gain beyond run-to-run noise. Stored as "cpuTuning2" so settings
-        // saved while the profile was the default start from Off.
-        [JsonPropertyName("cpuTuning2")]
-        public int CpuTuning { get; set; } = 1;
-
         [JsonPropertyName("padMotion")]
         public bool MotionControls { get; set; } = true;
 
@@ -245,7 +238,6 @@ namespace AstroHybrid.App.Models
             if (DlssQuality < 0 || DlssQuality > 3) DlssQuality = 0;
             if (Controller < 0 || Controller > 4) Controller = 0;
             if (CpPriority < 0 || CpPriority > 2) CpPriority = 2;
-            if (CpuTuning < 0 || CpuTuning > 1) CpuTuning = 1;
             if (Priority != "normal" && Priority != "abovenormal" && Priority != "high")
                 Priority = "abovenormal";
 
@@ -259,11 +251,8 @@ namespace AstroHybrid.App.Models
             bool effectiveFrameGenSupport = supportsFrameGeneration || AllowRtx30FgOverride;
             if (!effectiveFrameGenSupport || Upscale != 1) FrameGenMode = 0;
             if (!supportsReflex) LowLatency = false;
-            // Fixed 3x / 4x need a card that can generate that many frames (RTX 50 multi frame generation). With the
-            // RTX 20/30 override a third-party layer (dlssg_for_sm86 and its forks, OpenDLSSG) reports the card as
-            // RTX 50 class to Streamline, which then allows up to 4x; the renderer follows Streamline's own limit.
-            int multiplierCap = AllowRtx30FgOverride && !supportsFrameGeneration ? 4 : Math.Max(2, maxFrameGenMultiplier);
-            if (FrameGenMode >= 3 && FrameGenMode > multiplierCap) FrameGenMode = 2;
+            // Fixed 3x / 4x need a card that can generate that many frames (RTX 50 multi frame generation).
+            if (FrameGenMode >= 3 && FrameGenMode > Math.Max(2, maxFrameGenMultiplier)) FrameGenMode = 2;
             // AMD FSR frame generation needs its runtime next to the game, and NVIDIA frame generation off.
             if (!supportsFsrFrameGen || FrameGenMode != 0) FsrFrameGen = false;
         }

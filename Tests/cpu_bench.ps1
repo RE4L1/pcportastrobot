@@ -2,8 +2,9 @@
 # exact environment the launcher's Play gives the game (AstroHybrid.exe --env), plus per-case overrides, and
 # measures the frame times the renderer logs (KYTY_FRAME_TIMES_LOG) and the process's CPU use.
 # Usage: Tests\cpu_bench.ps1 -Install D:\AstroBotPC -Cases base,tuned,base,tuned [-Seconds 150]
-# Cases: 'base' = CPU optimization off (runtime defaults); 'tuned' = launcher automatic CPU profile; any other
-# name must be defined in $Extra below. Alternating cases controls for heat and background noise.
+# Cases: 'base' = the launcher's settings as they are; any other name must be defined in $Extra below (its
+# variables are added on top). Alternating cases controls for heat and background noise. The launcher's
+# experimental CPU profile that 'tuned' used to measure was removed after these runs showed no gain.
 param(
     [Parameter(Mandatory)][string]$Install,
     [string]$Cases = 'base,tuned',
@@ -37,7 +38,6 @@ try {
         $s = $originalSettings | ConvertFrom-Json
         $s.fullscreen = $false; $s.size = 0; $s.fps = 6; $s.vsync = $false; $s.upscale = 0; $s.upscaleAuto = $false
         $s.fgmode = 0; $s.fgAuto = $false; $s.fsrfg = $false; $s.overlay = 0; $s.lowlatency = $false
-        $s | Add-Member -Force cpuTuning2 ($(if ($case -eq 'base') { 1 } else { 0 }))
         [IO.File]::WriteAllText($settingsPath, ($s | ConvertTo-Json -Depth 8))
 
         $envLines = & (Join-Path $Install 'AstroHybrid.exe') --env | Out-String

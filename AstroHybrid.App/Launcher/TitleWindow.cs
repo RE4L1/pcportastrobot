@@ -19,6 +19,10 @@ namespace AstroHybrid.App.Launcher
         private bool _running;
         private string _status = "";
         private Point _dragFrom;
+        // SST (the PlayStation typeface) when the player has it in launcher-fonts; Segoe UI otherwise.
+        private readonly Font _menuFont = LauncherFonts.Get(21f, FontStyle.Regular, "SST", "SST Medium");
+        private readonly Font _smallFont = LauncherFonts.Get(13f, FontStyle.Regular, "SST Light", "SST");
+        private readonly Font _titleFont = LauncherFonts.Get(72f, FontStyle.Italic, "SST Heavy", "SST");
 
         public TitleWindow(LauncherContext ctx)
         {
@@ -64,7 +68,7 @@ namespace AstroHybrid.App.Launcher
             {
                 using var bg = new LinearGradientBrush(ClientRectangle, Color.FromArgb(6, 14, 40), Color.FromArgb(30, 90, 190), 35f);
                 g.FillRectangle(bg, ClientRectangle);
-                using var big = new Font("Segoe UI", 54f, FontStyle.Bold | FontStyle.Italic);
+                var big = _titleFont;
                 g.DrawString("ASTRO BOT", big, Brushes.White, 48, 48);
             }
 
@@ -88,7 +92,7 @@ namespace AstroHybrid.App.Launcher
             const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
 
             // Menu bottom-left; the selected item in the accent color (Astro Bot blue), the rest white.
-            using var font = new Font("Segoe UI", 20f, FontStyle.Regular, GraphicsUnit.Pixel);
+            var font = _menuFont;
             int y = ClientSize.Height - 40 - Items.Length * 34;
             for (int i = 0; i < Items.Length; i++)
             {
@@ -103,7 +107,7 @@ namespace AstroHybrid.App.Launcher
                 y += 34;
             }
 
-            using var small = new Font("Segoe UI", 12f, FontStyle.Regular, GraphicsUnit.Pixel);
+            var small = _smallFont;
             var build = LauncherContext.BuildLabel;
             var bs = TextRenderer.MeasureText(g, build, small, Size.Empty, flags);
             int by = ClientSize.Height - bs.Height - 10;

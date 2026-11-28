@@ -450,15 +450,6 @@ namespace AstroHybrid.App.Services
                 env["KYTY_TROPHY_PACKAGE"] = trophyPackage;
             }
 
-            // CPU tab: size the renderer's threads and spin-waits to this processor. A variable already set
-            // outside the launcher wins, so manual tuning keeps working.
-            if (settings.CpuTuning == 0)
-            {
-                foreach (var kvp in CpuProfile.Variables(CpuProfile.LogicalProcessors, CpuProfile.PhysicalCores))
-                    if (string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable(kvp.Key)) && !env.ContainsKey(kvp.Key))
-                        env[kvp.Key] = kvp.Value;
-            }
-
             return env;
         }
 
